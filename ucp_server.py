@@ -1,9 +1,17 @@
 import json
 import pathlib
 from http.client import HTTPException
+from typing import Annotated
 
-from fastapi import FastAPI, Request, Response, HTTPException
+from fastapi import FastAPI, Request, Response, HTTPException, Body, Depends
+from ucp_sdk.models.schemas.capability import ResponseSchema
+from ucp_sdk.models.schemas.shopping.catalog_search import SearchResponse, SearchRequest
+from ucp_sdk.models.schemas.ucp import ResponseCatalogSchema
 from fastapi.middleware.cors import CORSMiddleware
+
+import config
+import dependencies
+from ucp_server_multi import MERCHANTS_PRODUCTS
 from ucp_sdk.models.schemas.common.types.description import Description
 from ucp_sdk.models.schemas.common.types.media import Media
 
@@ -18,7 +26,7 @@ from ucp_sdk.models.schemas.shopping.catalog_lookup import (
 from ucp_sdk.models.schemas.common.types.price import Price
 from ucp_sdk.models.schemas.common.types.price_range import PriceRange
 
-
+SERVER_VERSION = config.get_server_version()
 
 app = FastAPI()
 
@@ -32,45 +40,11 @@ app.add_middleware(
 PROFILE_CACHE_CONTROL = "public, max-age=3600"
 PROFILE_PATH = pathlib.Path(__file__).parent /  "discovery_profile.json"
 
-PRODUCTS_DB = {
-    "SKU-001": {
-        "id": "SKU-001",
-        "title": "Widget",
-        "description": "A useful widget for everyday tasks",
-        "price_in_minor_units": 1999,  # $19.99 in cents
-        "currency": "USD",
-        "stock": 42,
-        "image_url": "https://example.com/widget.jpg",
-    },
-    "SKU-002": {
-        "id": "SKU-002",
-        "title": "Gadget",
-        "description": "An advanced gadget with multiple features",
-        "price_in_minor_units": 2999,  # $29.99 in cents
-        "currency": "USD",
-        "stock": 15,
-        "image_url": "https://example.com/gadget.jpg",
-    },
-    "SKU-003": {
-        "id": "SKU-003",
-        "title": "Doohickey",
-        "description": "A mysterious doohickey of unknown purpose",
-        "price_in_minor_units": 999,  # $9.99 in cents
-        "currency": "USD",
-        "stock": 0,
-        "image_url": "https://example.com/doohickey.jpg",
-    },
-}
-
 
 def build_product_from_db(db_entry: dict) -> Product:
-    """
-    Convert database entry to UCP Product model.
-    This ensures strict compliance with UCP schema.
-    """
+    """Convert database entry to UCP Product model."""
     price_in_minor = db_entry["price_in_minor_units"]
 
-    # Create price range (for now, same min/max since we have fixed price)
     price_range = PriceRange(
         min=Price(
             amount=price_in_minor,
@@ -82,7 +56,6 @@ def build_product_from_db(db_entry: dict) -> Product:
         ),
     )
 
-    # Create the product with UCP schema
     return Product(
         id=db_entry["id"],
         title=db_entry["title"],
@@ -95,10 +68,37 @@ def build_product_from_db(db_entry: dict) -> Product:
 # discovery
 @app.get("/.well-known/ucp")
 async def get_merchant_profile(request: Request, response: Response):
-    response.headers["Cache-Control"] =PROFILE_CACHE_CONTROL
+    """Discover merchant capabilities."""
+    response.headers["Cache-Control"] = PROFILE_CACHE_CONTROL
 
-    with PROFILE_PATH.open(encoding="utf-8") as f:
-        template = f.read()
+    try:
+        with PROFILE_PATH.open(encoding="utf-8") as f:
+            template = f.read()
+    except FileNotFoundError:
+        # Return minimal profile if file not found
+        return {
+            "ucp": {
+                "version": "2026-04-08",
+                "capabilities": {
+                    "dev.ucp.shopping.catalog.lookup": [
+                        {
+                            "version": "2026-04-08",
+                            "description": "Look up products by ID",
+                            "endpoint": "/catalog/lookup",
+                            "method": "POST",
+                        }
+                    ],
+                    "dev.ucp.shopping.catalog.product": [
+                        {
+                            "version": "2026-04-08",
+                            "description": "Get product details",
+                            "endpoint": "/catalog/product",
+                            "method": "POST",
+                        }
+                    ],
+                },
+            },
+        }
 
     profile_json = template.replace(
         "{{ENDPOINT}}", str(request.base_url).rstrip("/")
@@ -106,54 +106,62 @@ async def get_merchant_profile(request: Request, response: Response):
 
     profile_data = json.loads(profile_json)
 
+    # Ensure proper structure
     ucp = profile_data.setdefault("ucp", {})
     ucp.setdefault("payment_handlers", [])
 
     return profile_data
 
-@app.post("/catalog/product")
-def product_lookup(request_data: dict) -> dict:
-    try:
-        if not isinstance(request_data, dict) or "id" not in request_data:
-            raise HTTPException(status_code=400, detail="Request must include 'id' field")
 
-        product_id = request_data.get("id")
-
-        if product_id not in PRODUCTS_DB:
-            raise HTTPException(status_code=404, detail="Product not found")
-
-        product = build_product_from_db(PRODUCTS_DB[product_id])
-
-        return {
-            "ucp": {
-                "version": "2026-04-08",
-            },
-            "product": product.model_dump(exclude_none=True),
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/catalog/lookup")
-def products_lookup(request_data: dict) -> dict:
-    try:
-        query = request_data.get("query", "").lower()
-
-        # return all products if no search query present
-        if not query:
-            products = [build_product_from_db(product) for product in PRODUCTS_DB]
-        else:
-            products = []
-            for db_entry in PRODUCTS_DB.values():
-                if (query in db_entry["title"].lower() or query in db_entry["description"].lower()):
-                    products.append(build_product_from_db(db_entry))
-
-        return {
-            "ucp": {
-                "version": "2026-04-08",
-                "products": [product.model_dump(exclude_none=True) for product in products],
+@app.post("/catalog/search")
+async def product_search(
+        search_req: Annotated[
+            SearchRequest,
+            Body(...),
+        ],
+        common_headers: Annotated[
+            dependencies.CommonHeaders, Depends(dependencies.common_headers)
+        ],
+) -> SearchResponse:
+    query = search_req.query
+    results = await search_products_across_merchants(query)
+    response = SearchResponse(
+        ucp=ResponseCatalogSchema(
+            version=SERVER_VERSION,
+            capabilities={
+                dependencies.get_required_capability("/catalog/search"): [ResponseSchema(version=SERVER_VERSION)],
             }
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        ),
+        products=results,
+    )
+    return response
+
+
+async def search_products_across_merchants(query: str) -> list[Product]:
+    """Search all products across all merchants."""
+    results = []
+    query_lower = query.lower()
+
+    for merchant_id, merchant_data in MERCHANTS_PRODUCTS.items():
+        for product in merchant_data["products"].values():
+            if (query_lower in product["title"].lower() or
+                    query_lower in product["description"].lower()):
+                # Add merchant_id to track which merchant has this product
+                product_with_merchant = {**product, "merchant_id": merchant_id}
+                results.append(build_product_from_db(product_with_merchant))
+
+    return results
+
+
+# TODO: Not implemented in a UCP compliant manner
+@app.post("/catalog/product")
+async def product_lookup(request: Request) -> dict:
+    """Get a single product by ID."""
+    pass
+
+
+# TODO: Not implemented in a UCP compliant manner
+@app.post("/catalog/lookup")
+async def products_lookup(request: Request) -> dict:
+    """Look up multiple products or search."""
+    pass
