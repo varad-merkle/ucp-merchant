@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # UCP Catalog — SingOn
 
 An implementation of the **Catalog** capability of the
@@ -342,3 +343,20 @@ Before you check it with the frontend:
 4. Frontend display (for later): it will show NPR prices as $ (e.g. $2999.00), and its stock label reads a field the spec doesn't use. Neither blocks the check.
 
 
+=======
+<h1>A minimal UCP merchant implementation</h1>
+<section>
+This project demonstrates a minimal working version of the UCP on the merchant side.
+It uses the ucp-sdk to obtain the pydantic models required to conform with the protocol.
+
+Requirements are listed in the .toml file.
+Project uses uv.
+</section>
+<h5>Files </h5>
+<ul>
+    <li><code>discovery_profile.json</code> - Shows services & capabilities as required by the protocol schema, not exhaustive</li>
+    <li><code>ucp_server</code> - FastAPI server exposing a route for discovery & 2 other routes for product lookup</li>
+</ul>
+<h3>To run</h3>
+<p>Either run the main file directly in your IDE or use <code>uv run uvicorn ucp_server:app --reload</code></p>
+>>>>>>> origin/Om
