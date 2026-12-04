@@ -8,6 +8,15 @@ from exceptions import UcpVersionError, UcpCapabilityError, UcpError
 import httpx
 from ucp_version import parse_ucp_version
 
+from ucp_server_multi import MERCHANTS_PRODUCTS
+from ucp_sdk.models.schemas.shopping.catalog_lookup import Product
+
+from ucp_sdk.models.schemas.common.types.price import Price
+from ucp_sdk.models.schemas.common.types.price_range import PriceRange
+
+from ucp_sdk.models.schemas.common.types.description import Description
+from ucp_sdk.models.schemas.common.types.media import Media
+
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
@@ -96,6 +105,45 @@ async def fetch_agent_profile(agent_profile_uri: str):
         raise HTTPException(status_code=response.status_code, detail=response.text)
     agent_profile = response.json()
     return agent_profile
+
+def build_product_from_db(db_entry: dict) -> Product:
+    """Convert database entry to UCP Product model."""
+    price_in_minor = db_entry["price_in_minor_units"]
+
+    price_range = PriceRange(
+        min=Price(
+            amount=price_in_minor,
+            currency=db_entry["currency"],
+        ),
+        max=Price(
+            amount=price_in_minor,
+            currency=db_entry["currency"]
+        ),
+    )
+
+    return Product(
+        id=db_entry["id"],
+        title=db_entry["title"],
+        description=Description(plain=db_entry["description"]),
+        price_range=price_range,
+        media=[Media(type="image", url=db_entry["image_url"])],
+        metadata={"stock": "in_stock" if db_entry["stock"] > 0 else "out_of_stock"},
+    )
+
+async def search_products_across_merchants(query: str) -> list[Product]:
+    """Search all products across all merchants."""
+    results = []
+    query_lower = query.lower()
+
+    for merchant_id, merchant_data in MERCHANTS_PRODUCTS.items():
+        for product in merchant_data["products"].values():
+            if (query_lower in product["title"].lower() or
+                    query_lower in product["description"].lower()):
+                # Add merchant_id to track which merchant has this product
+                product_with_merchant = {**product, "merchant_id": merchant_id}
+                results.append(build_product_from_db(product_with_merchant))
+
+    return results
 
 def get_required_capability(endpoint: str) -> str | None:
     if endpoint in ENDPOINT_TO_CAPABILITY:

@@ -48,7 +48,7 @@ MERCHANTS_PRODUCTS = {
             "WIDGET-001": {
                 "id": "WIDGET-001",
                 "title": "Wireless Headphones",
-                "description": "Premium sound quality with noise cancellation",
+                "description": "Premium sound quality with noise cancellation - widget",
                 "price_in_minor_units": 999,
                 "currency": "USD",
                 "stock": 50,
@@ -57,7 +57,7 @@ MERCHANTS_PRODUCTS = {
             "WIDGET-002": {
                 "id": "WIDGET-002",
                 "title": "Smart Watch",
-                "description": "Track your fitness and stay connected",
+                "description": "Track your fitness and stay connected - widget",
                 "price_in_minor_units": 1999,
                 "currency": "USD",
                 "stock": 35,
@@ -66,7 +66,7 @@ MERCHANTS_PRODUCTS = {
             "WIDGET-003": {
                 "id": "WIDGET-003",
                 "title": "Portable Charger",
-                "description": "20000mAh capacity with fast charging",
+                "description": "20000mAh capacity with fast charging - widget",
                 "price_in_minor_units": 4999,
                 "currency": "USD",
                 "stock": 12,
@@ -85,7 +85,7 @@ MERCHANTS_PRODUCTS = {
                 "price_in_minor_units": 5999,
                 "currency": "USD",
                 "stock": 20,
-                "image_url": "https://example.com/gadget-pro.jpg",
+                "image_url": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&h=500&fit=crop",
             },
             "GAD-002": {
                 "id": "GAD-002",
@@ -127,7 +127,7 @@ MERCHANTS_PRODUCTS = {
                 "price_in_minor_units": 1599,
                 "currency": "USD",
                 "stock": 60,
-                "image_url": "https://example.com/doohickey-deluxe.jpg",
+                "image_url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop",
             },
             "DOOH-003": {
                 "id": "DOOH-003",

@@ -1,5 +1,22 @@
 # This is a sample Python script.
 import uvicorn
+import logging
+import sys
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+    force=True
+)
+
+# Also configure uvicorn's loggers
+logging.getLogger("uvicorn.access").setLevel(logging.INFO)
+logging.getLogger("uvicorn.error").setLevel(logging.DEBUG)
+logging.getLogger("fastapi").setLevel(logging.DEBUG)
+
+logger = logging.getLogger("main")
+logger.info("🚀 Starting UCP Merchant Server...")
 
 
 # Press Shift+F10 to execute it or replace it with your code.
