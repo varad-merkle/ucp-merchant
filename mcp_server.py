@@ -1,11 +1,21 @@
 from fastmcp import FastMCP, Context
 import logging
 import sys
+import uuid
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from ucp_sdk.models.schemas.shopping.catalog_search import SearchResponse
 from ucp_sdk.models.schemas.ucp import ResponseCatalogSchema
 from ucp_sdk.models.schemas.capability import ResponseSchema
+from ucp_sdk.models.schemas.shopping.checkout import Checkout
+from ucp_sdk.models.schemas.ucp import ResponseCheckoutSchema
+from ucp_sdk.models.schemas.shopping.checkout_create_request import CheckoutCreateRequest
+from ucp_sdk.models.schemas.shopping.types.line_item import LineItem
+from ucp_sdk.models.schemas.shopping.types.item import Item
+from ucp_sdk.models.schemas.common.types.totals import Total
+from ucp_sdk.models.schemas.common.types.link import Link
+from ucp_sdk.models.schemas.common.types.available_payment_instrument import AvailablePaymentInstrument
+from ucp_sdk.models.schemas.payment_handler import ResponseSchema as PaymentHandlerResponse
 from ucp_sdk.models.schemas.shopping.cart_create_request import CartCreateRequest
 
 import config
@@ -25,6 +35,24 @@ logger.info("MCP SERVER INITIALIZED")
 SERVER_VERSION = config.get_server_version()
 
 mcp = FastMCP("ucp-mcp-server")
+
+
+checkout_sessions = {}
+
+# Configure available payment handlers.
+# We advertise support for a generic mock payment handler.
+payment_handlers = {
+    "com.example.mock_pay": [
+        PaymentHandlerResponse(
+            id="mock_pay_handler_1",
+            version="2026-08-25",
+            available_instruments=[
+                AvailablePaymentInstrument(type="mock_instrument")
+            ]
+        )
+    ]
+}
+
 
 middleware = [
     Middleware(
@@ -76,11 +104,136 @@ async def catalog_search(
         )
 
         await ctx.info(f"✓ Found {len(products)} products")
+        logger.info(f"Sending response = {response}")
         return response.model_dump(mode='json', exclude_none=True)
 
     except Exception as e:
         logger.exception(f"Error in catalog_search: {str(e)}")
         await ctx.info(f"Search failed: {str(e)}")
+        raise
+
+@mcp.tool(
+    name="create_checkout",
+    description="Create a cart from Merkle's store",
+    tags={"cart", "create"}
+)
+async def create_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    """Create a new UCP checkout session."""
+    try:
+        await ctx.info(f"Creating checkout with {len(checkout_body.get('line_items', []))} items")
+        logger.info(f"Checkout request: {checkout_body}")
+
+        session_id = f"chk_{uuid.uuid4().hex[:10]}"
+
+        output_line_items = []
+        subtotal = 0
+        tax = 0
+
+        for index, item_req in enumerate(checkout_body.get('line_items', [])):
+            # Mock product database lookup
+            # In production: perform real-time inventory verification and stock reservation
+            product_id = item_req['item']['id']
+            quantity = item_req['quantity']
+
+            price = 2500  # $25.00 in minor units (cents)
+            title = f"Product {product_id}"
+            item_subtotal = price * quantity
+            item_tax = int(item_subtotal * 0.08)  # 8% tax
+            item_total = item_subtotal + item_tax
+
+            subtotal += item_subtotal
+            tax += item_tax
+
+            output_line_items.append(
+                LineItem(
+                    id=f"li_{index}",
+                    item=Item(id=product_id, title=title, price=price),
+                    quantity=quantity,
+                    totals=[
+                        Total(type="subtotal", amount=item_subtotal),
+                        Total(type="tax", amount=item_tax),
+                        Total(type="total", amount=item_total)
+                    ]
+                )
+            )
+
+            total = subtotal + tax
+
+        # Construct UCP protocol metadata
+        # (In production, populate active capabilities from UCP-Agent negotiation)
+        ucp_metadata = ResponseCheckoutSchema(
+            version="2026-08-25",
+            status="success",
+            payment_handlers=payment_handlers
+        )
+
+        # Assemble the final Checkout payload
+        checkout = Checkout(
+            ucp=ucp_metadata,
+            id=session_id,
+            status="incomplete",
+            currency="USD",
+            line_items=output_line_items,
+            totals=[
+                Total(type="subtotal", amount=subtotal),
+                Total(type="tax", amount=tax),
+                Total(type="total", amount=total)
+            ],
+            links=[Link(type="privacy_policy", url="https://business.example.com/privacy")]
+        )
+
+        # Save to database and return
+        checkout_sessions[session_id] = checkout
+        return checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error creating checkout: {str(e)}")
+        await ctx.info(f"Checkout creation failed: {str(e)}")
+        raise
+
+@mcp.tool(
+    name="get_checkout",
+    description="Get a checkout session",
+    tags={"checkout"}
+)
+async def get_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    """Retrieve an existing checkout session by ID."""
+    try:
+        session_id = checkout_body.get('id')
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        logger.info(f"Retrieving checkout: {session_id}")
+        await ctx.info(f"Retrieving checkout: {session_id}")
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        checkout = checkout_sessions[session_id]
+
+        logger.info(f"Checkout retrieved: {session_id}")
+        await ctx.info(f"Checkout retrieved: {session_id}")
+
+        return checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error retrieving checkout: {str(e)}")
+        await ctx.info(f"Failed to retrieve checkout: {str(e)}")
         raise
 
 mcp_app = mcp.http_app(path="/mcp")

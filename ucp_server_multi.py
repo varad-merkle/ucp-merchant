@@ -27,9 +27,10 @@ from uvicorn import run
 
 from ucp_sdk.models.schemas.common.types.description import Description
 from ucp_sdk.models.schemas.common.types.media import Media
-from ucp_sdk.models.schemas.shopping.catalog_lookup import Product
+from ucp_sdk.models.schemas.shopping.catalog_lookup import Product, Variant
 from ucp_sdk.models.schemas.common.types.price import Price
 from ucp_sdk.models.schemas.common.types.price_range import PriceRange
+from ucp_sdk.models.schemas.shopping.types.availability import Availability
 
 import dependencies
 import config
@@ -201,14 +202,22 @@ def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> Fas
         """Convert database entry to UCP Product model."""
         price_in_minor = db_entry["price_in_minor_units"]
 
+        price_obj = Price(
+            amount=price_in_minor,
+            currency=db_entry["currency"],
+        )
+
         price_range = PriceRange(
-            min=Price(
-                amount=price_in_minor,
-                currency=db_entry["currency"],
-            ),
-            max=Price(
-                amount=price_in_minor,
-                currency=db_entry["currency"]
+            min=price_obj,
+            max=price_obj,
+        )
+
+        # Create a synthetic variant from the product
+        variant = Variant(
+            id=f"{db_entry['id']}-default",
+            price=price_obj,
+            availability=Availability(
+                available=db_entry["stock"] > 0
             ),
         )
 
@@ -218,6 +227,7 @@ def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> Fas
             description=Description(plain=db_entry["description"]),
             price_range=price_range,
             media=[Media(type="image", url=db_entry["image_url"])],
+            variants=[variant],
             metadata={"stock": "in_stock" if db_entry["stock"] > 0 else "out_of_stock"},
         )
 
