@@ -6,7 +6,9 @@ from starlette.middleware.cors import CORSMiddleware
 from ucp_sdk.models.schemas.shopping.catalog_search import SearchResponse
 from ucp_sdk.models.schemas.ucp import ResponseCatalogSchema
 from ucp_sdk.models.schemas.capability import ResponseSchema
+from ucp_server_multi import MERCHANTS_PRODUCTS
 from ucp_sdk.models.schemas.shopping.cart_create_request import CartCreateRequest
+from cart import create_cart as create_cart_service
 
 import config
 import dependencies
@@ -82,5 +84,22 @@ async def catalog_search(
         logger.exception(f"Error in catalog_search: {str(e)}")
         await ctx.info(f"Search failed: {str(e)}")
         raise
+
+@mcp.tool(
+    name="create_cart",
+    description="Create a cart for the widgets merchant",
+    tags={"cart", "create"},
+    
+)
+async def create_cart_tool(
+    cart:CartCreateRequest,
+    ctx:Context,
+    meta:dict | None = None,
+):
+   products = MERCHANTS_PRODUCTS["widgets"]["products"]
+   created_cart=create_cart_service(cart,products)
+
+   await ctx.info(f"Created cart {created_cart.id}")
+   return created_cart.model_dump(mode="json", exclude_none=True)
 
 mcp_app = mcp.http_app(path="/mcp")
