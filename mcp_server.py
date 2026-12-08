@@ -12,6 +12,8 @@ from ucp_sdk.models.schemas.ucp import ResponseCheckoutSchema
 from ucp_sdk.models.schemas.shopping.checkout_create_request import CheckoutCreateRequest
 from ucp_sdk.models.schemas.shopping.types.line_item import LineItem
 from ucp_sdk.models.schemas.shopping.types.item import Item
+from ucp_sdk.models.schemas.shopping.types.buyer import Buyer
+from ucp_sdk.models.schemas.shopping.types.order_confirmation import OrderConfirmation
 from ucp_sdk.models.schemas.common.types.totals import Total
 from ucp_sdk.models.schemas.common.types.link import Link
 from ucp_sdk.models.schemas.common.types.available_payment_instrument import AvailablePaymentInstrument
@@ -234,6 +236,214 @@ async def get_checkout(
     except Exception as e:
         logger.exception(f"Error retrieving checkout: {str(e)}")
         await ctx.info(f"Failed to retrieve checkout: {str(e)}")
+        raise
+
+@mcp.tool(
+    name="update_checkout",
+    description="Update a checkout session",
+    tags={"checkout"}
+)
+async def update_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    """Replace an existing checkout session's line items and buyer details."""
+    try:
+        session_id = checkout_body.get('id')
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+        if existing.status == "complete_in_progress":
+            error_msg = f"Checkout session '{session_id}' is completing and cannot be updated"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        update = checkout_body.get('checkout', {})
+        logger.info(f"Updating checkout {session_id}: {update}")
+        await ctx.info(f"Updating checkout: {session_id}")
+
+        # Update is a full replacement of the checked-out line items.
+        output_line_items = []
+        subtotal = 0
+        tax = 0
+
+        for index, item_req in enumerate(update.get('line_items', [])):
+            # Mock product database lookup
+            # In production: perform real-time inventory verification and stock reservation
+            product_id = item_req['item']['id']
+            quantity = item_req['quantity']
+
+            price = 2500  # $25.00 in minor units (cents)
+            title = f"Product {product_id}"
+            item_subtotal = price * quantity
+            item_tax = int(item_subtotal * 0.08)  # 8% tax
+            item_total = item_subtotal + item_tax
+
+            subtotal += item_subtotal
+            tax += item_tax
+
+            output_line_items.append(
+                LineItem(
+                    id=item_req.get('id') or f"li_{index}",
+                    item=Item(id=product_id, title=title, price=price),
+                    quantity=quantity,
+                    totals=[
+                        Total(type="subtotal", amount=item_subtotal),
+                        Total(type="tax", amount=item_tax),
+                        Total(type="total", amount=item_total)
+                    ]
+                )
+            )
+
+        total = subtotal + tax
+
+        buyer = Buyer(**update['buyer']) if update.get('buyer') else existing.buyer
+
+        # Once the buyer is known, the checkout has what it needs to be completed.
+        status = "ready_for_complete" if buyer else "incomplete"
+
+        updated_checkout = existing.model_copy(update={
+            "line_items": output_line_items,
+            "buyer": buyer,
+            "status": status,
+            "totals": [
+                Total(type="subtotal", amount=subtotal),
+                Total(type="tax", amount=tax),
+                Total(type="total", amount=total)
+            ],
+        })
+
+        checkout_sessions[session_id] = updated_checkout
+        return updated_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error updating checkout: {str(e)}")
+        await ctx.info(f"Checkout update failed: {str(e)}")
+        raise
+
+@mcp.tool(
+    name="complete_checkout",
+    description="Complete a checkout session and place the order",
+    tags={"checkout"}
+)
+async def complete_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    """Finalize a checkout session with payment, creating an order."""
+    try:
+        session_id = checkout_body.get('id')
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+
+        if existing.status != "ready_for_complete":
+            error_msg = f"Checkout session '{session_id}' is not ready to be completed (status: {existing.status})"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        payment = checkout_body.get('checkout', {}).get('payment')
+        if not payment:
+            error_msg = "No payment provided to complete checkout"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        logger.info(f"Completing checkout: {session_id}")
+        await ctx.info(f"Completing checkout: {session_id}")
+
+        # Mock order placement
+        # In production: capture payment and create the order in the order management system
+        order_id = f"order_{uuid.uuid4().hex[:10]}"
+        order = OrderConfirmation(
+            id=order_id,
+            permalink_url=f"https://business.example.com/orders/{order_id}"
+        )
+
+        completed_checkout = existing.model_copy(update={
+            "status": "completed",
+            "order": order,
+        })
+
+        checkout_sessions[session_id] = completed_checkout
+        return completed_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error completing checkout: {str(e)}")
+        await ctx.info(f"Checkout completion failed: {str(e)}")
+        raise
+
+@mcp.tool(
+    name="cancel_checkout",
+    description="Cancel a checkout session",
+    tags={"checkout"}
+)
+async def cancel_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    """Cancel an existing checkout session."""
+    try:
+        session_id = checkout_body.get('id')
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+
+        if existing.status in ("completed", "canceled"):
+            error_msg = f"Checkout session '{session_id}' cannot be canceled (status: {existing.status})"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        logger.info(f"Canceling checkout: {session_id}")
+        await ctx.info(f"Canceling checkout: {session_id}")
+
+        canceled_checkout = existing.model_copy(update={"status": "canceled"})
+        checkout_sessions[session_id] = canceled_checkout
+
+        return canceled_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error canceling checkout: {str(e)}")
+        await ctx.info(f"Checkout cancellation failed: {str(e)}")
         raise
 
 mcp_app = mcp.http_app(path="/mcp")
