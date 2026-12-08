@@ -10,6 +10,7 @@ from ucp_sdk.models.schemas.shopping.cart_update_request import CartUpdateReques
 from ucp_sdk.models.schemas.shopping.types.line_item import LineItem
 from ucp_sdk.models.schemas.shopping.types.item import Item
 from ucp_sdk.models.schemas.common.types.total import Total as LineTotal
+from exceptions import InvalidRequestError, OutOfStockError, ResourceNotFoundError
 
 SERVER_VERSION = config.get_server_version()
 CARTS: dict[str,Cart]={}
@@ -115,4 +116,121 @@ def create_cart(
     )
 
     CARTS[cart_id]=cart
+    return cart
+
+def get_cart(cart_id:str)-> Cart:
+    cart=CARTS.get(cart_id)
+    if cart is None:
+        raise ResourceNotFoundError(f"Cart session {cart_id} not found")
+    return cart
+
+def update_cart(
+        cart_id:str,
+        cart_req:CartUpdateRequest,
+        products:dict[str:dict],
+)-> Cart:
+    existing_cart=CARTS.get(cart_id)
+    if existing_cart is None:
+        raise ResourceNotFoundError(f"Cart session {cart_id} not found")
+
+    if not cart_req.line_items:
+        raise InvalidRequestError("Cart must contain at least one item")
+
+    line_items=[]
+    currencies=set()
+    subtotal=0
+    used_line_ids = set()
+
+    for line_request in cart_req.line_items:
+        product=get_product_for_cart(
+            product_id=line_request.item.id,
+            quantity=line_request.quantity,
+            products=products
+        )
+
+        
+        
+        currencies.add(product["currency"])
+        line_total = product["price_in_minor_units"] * line_request.quantity
+        subtotal+=line_total
+
+        if line_request.id is not None:
+            line_id = line_request.id
+        else:
+            existing_line = next(
+                (
+                    line for line in existing_cart.line_items
+                    if line.item.id == product["id"]
+                    and line.id not in used_line_ids
+                ),
+                None,
+            )
+
+            line_id = (
+                existing_line.id
+                if existing_line is not None
+                else f"li_{uuid4().hex}"
+            )
+
+        if line_id in used_line_ids:
+            raise InvalidRequestError(f"Duplicate line item ID: {line_id}")
+
+        used_line_ids.add(line_id)
+
+        line_items.append(
+            LineItem(
+                id=line_id,
+                item=Item(
+                    id=product["id"],
+                    title=product["title"],
+                    price=product["price_in_minor_units"],
+                    image_url=product["image_url"],
+                ),
+                quantity=line_request.quantity,
+                totals=[
+                    LineTotal(type="subtotal", amount=line_total),
+                    LineTotal(type="total", amount=line_total),
+                ],
+            )
+        )
+
+        if len(currencies) != 1:
+         raise InvalidRequestError("All cart items must use the same currency")
+
+        currency = next(iter(currencies))
+
+        updated_data = existing_cart.model_dump(mode="python")
+        updated_data.update({
+        "line_items": line_items,
+        "currency": currency,
+        "totals": [
+            CartTotal(type="subtotal", amount=subtotal),
+            CartTotal(type="total", amount=subtotal),
+        ],
+        "context": (
+            cart_req.context.model_dump(mode="python", exclude_none=True)
+            if cart_req.context is not None else None
+        ),
+        "signals": (
+            cart_req.signals.model_dump(mode="python", exclude_none=True)
+            if cart_req.signals is not None else None
+        ),
+        "attribution": (
+            cart_req.attribution.model_dump(mode="python", exclude_none=True)
+            if cart_req.attribution is not None else None
+        ),
+        "buyer": (
+            cart_req.buyer.model_dump(mode="python", exclude_none=True)
+            if cart_req.buyer is not None else None
+        ),
+    })
+
+    updated_cart = Cart.model_validate(updated_data)
+    CARTS[cart_id] = updated_cart
+    return updated_cart
+
+def cancel_cart(cart_id: str) -> Cart:
+    cart = CARTS.pop(cart_id, None)
+    if cart is None:
+        raise ResourceNotFoundError(f"Cart session {cart_id} not found")
     return cart
