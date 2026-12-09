@@ -32,6 +32,18 @@ logger.info("MCP SERVER INITIALIZED")
 
 SERVER_VERSION = config.get_server_version()
 
+
+def all_products() -> dict[str, dict]:
+    # Combine product groups so cart operations can find any catalog item;
+    # reject duplicate IDs to avoid silently replacing a product from another group.
+    products = {}
+    for merchant_data in MERCHANTS_PRODUCTS.values():
+        for product_id, product in merchant_data["products"].items():
+            if product_id in products:
+                raise ValueError(f"Duplicate product ID in merchant catalog: {product_id}")
+            products[product_id] = product
+    return products
+
 mcp = FastMCP("ucp-mcp-server")
 
 middleware = [
@@ -93,7 +105,7 @@ async def catalog_search(
 
 @mcp.tool(
     name="create_cart",
-    description="Create a cart for the widgets merchant",
+    description="Create a cart with products from this merchant's catalog",
     tags={"cart", "create"},
     
 )
@@ -102,7 +114,7 @@ async def create_cart_tool(
     ctx:Context,
     meta:dict
 ):
-   products = MERCHANTS_PRODUCTS["widgets"]["products"]
+   products = all_products()
    created_cart=create_cart_service(cart,products)
 
    await ctx.info(f"Created cart {created_cart.id}")
@@ -152,7 +164,7 @@ async def update_cart_tool(
     cart:CartUpdateRequest,
     meta:dict
 ):
-    products = MERCHANTS_PRODUCTS["widgets"]["products"]
+    products = all_products()
     updated_cart=update_cart_service(id,cart,products)
     return updated_cart.model_dump(mode="json", exclude_none=True)    
 

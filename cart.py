@@ -24,6 +24,11 @@ def get_product_for_cart(
     products: dict[str, dict]
 ) -> dict:
     product = products.get(product_id)
+    # Catalog responses expose each product as a single synthetic variant with
+    # the ID "<product-id>-default". The client correctly sends that variant
+    # ID when adding it to the cart; resolve it back to this catalog's product.
+    if product is None and product_id.endswith("-default"):
+        product = products.get(product_id[:-len("-default")])
     if product is None:
         raise InvalidRequestError(f"Product {product_id} not found")
 
@@ -45,7 +50,7 @@ def build_line_item(line_request, product: dict) -> LineItem:
     return LineItem(
         id=f"li_{uuid4().hex}",
         item=Item(
-            id=product["id"],
+            id=line_request.item.id,
             title=product["title"],
             price=product["price_in_minor_units"],
             image_url=product["image_url"],
@@ -69,7 +74,9 @@ def create_cart(
     subtotal=0
     optional_fields={}
 
-    for field_name in ("context", "signals", "attribution", "buyer"):
+    # Request signals are optional and the SDK model currently normalizes
+    # dotted signal names when dumping them. Do not echo them into the Cart.
+    for field_name in ("context", "attribution", "buyer"):
         value = getattr(cart_req, field_name, None)
         if value is not None:
             optional_fields[field_name] = value.model_dump(
@@ -129,12 +136,14 @@ def update_cart(
         cart_req:CartUpdateRequest,
         products:dict[str:dict],
 )-> Cart:
+    """Replace a cart's line items, preserving matching line IDs when possible.
+
+    An empty line_items list clears the active cart but keeps its session; use
+    cancel_cart to remove the session entirely.
+    """
     existing_cart=CARTS.get(cart_id)
     if existing_cart is None:
         raise ResourceNotFoundError(f"Cart session {cart_id} not found")
-
-    if not cart_req.line_items:
-        raise InvalidRequestError("Cart must contain at least one item")
 
     line_items=[]
     currencies=set()
@@ -147,8 +156,6 @@ def update_cart(
             quantity=line_request.quantity,
             products=products
         )
-
-        
         
         currencies.add(product["currency"])
         line_total = product["price_in_minor_units"] * line_request.quantity
@@ -160,7 +167,7 @@ def update_cart(
             existing_line = next(
                 (
                     line for line in existing_cart.line_items
-                    if line.item.id == product["id"]
+                    if line.item.id == line_request.item.id
                     and line.id not in used_line_ids
                 ),
                 None,
@@ -181,7 +188,7 @@ def update_cart(
             LineItem(
                 id=line_id,
                 item=Item(
-                    id=product["id"],
+                    id=line_request.item.id,
                     title=product["title"],
                     price=product["price_in_minor_units"],
                     image_url=product["image_url"],
@@ -194,13 +201,17 @@ def update_cart(
             )
         )
 
-        if len(currencies) != 1:
-         raise InvalidRequestError("All cart items must use the same currency")
+    if len(currencies) > 1:
+        raise InvalidRequestError("All cart items must use the same currency")
 
-        currency = next(iter(currencies))
+    # An empty update clears the cart's items but keeps the session active;
+    # retain its currency because there are no remaining items to infer it from.
+    currency = next(iter(currencies)) if currencies else existing_cart.currency
 
-        updated_data = existing_cart.model_dump(mode="python")
-        updated_data.update({
+    updated_data = existing_cart.model_dump(mode="python")
+    # Signals are request metadata; don't echo them with SDK-normalized keys.
+    updated_data.pop("signals", None)
+    updated_data.update({
         "line_items": line_items,
         "currency": currency,
         "totals": [
@@ -210,10 +221,6 @@ def update_cart(
         "context": (
             cart_req.context.model_dump(mode="python", exclude_none=True)
             if cart_req.context is not None else None
-        ),
-        "signals": (
-            cart_req.signals.model_dump(mode="python", exclude_none=True)
-            if cart_req.signals is not None else None
         ),
         "attribution": (
             cart_req.attribution.model_dump(mode="python", exclude_none=True)
