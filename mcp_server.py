@@ -19,6 +19,8 @@ from ucp_sdk.models.schemas.common.types.available_payment_instrument import Ava
 from ucp_sdk.models.schemas.payment_handler import ResponseSchema as PaymentHandlerResponse
 from ucp_sdk.models.schemas.shopping.cart_create_request import CartCreateRequest
 from ucp_sdk.models.schemas.shopping.cart_update_request import CartUpdateRequest
+from ucp_sdk.models.schemas.shopping.types.buyer import Buyer
+from ucp_sdk.models.schemas.shopping.types.order_confirmation import OrderConfirmation
 
 from ucp_server_multi import MERCHANTS_PRODUCTS
 
@@ -124,7 +126,7 @@ async def catalog_search(
             products=products,
         )
 
-        await ctx.info(f"✓ Found {len(products)} products")
+        await ctx.info(f"Found {len(products)} products")
         logger.info(f"Sending response = {response}")
         return response.model_dump(mode='json', exclude_none=True)
 
@@ -133,35 +135,145 @@ async def catalog_search(
         await ctx.info(f"Search failed: {str(e)}")
         raise
 
+
+@mcp.tool(
+    name="create_cart",
+    description="Create a cart with products from this merchant's catalog",
+    tags={"cart", "create"},
+
+)
+async def create_cart_tool(
+        cart: CartCreateRequest,
+        ctx: Context,
+        meta: dict
+):
+    products = all_products()
+    created_cart = create_cart_service(cart, products)
+
+    await ctx.info(f"Created cart {created_cart.id}")
+    return created_cart.model_dump(mode="json", exclude_none=True)
+
+
+@mcp.tool(
+    name="get_cart",
+    description="Get the current state of a cart",
+    tags={"cart", "read"},
+)
+async def get_cart_tool(
+        id: str,
+        meta: dict
+):
+    try:
+        cart = get_cart_service(id)
+        return cart.model_dump(mode="json", exclude_none=True)
+    except ResourceNotFoundError as error:
+        return {
+            "ucp": {
+                "version": SERVER_VERSION,
+                "status": "error",
+                "capabilities": {
+                    "dev.ucp.shopping.cart": [
+                        {"version": SERVER_VERSION}
+                    ]
+                },
+            },
+            "messages": [
+                {
+                    "type": "error",
+                    "code": "not_found",
+                    "content": str(error),
+                    "severity": "unrecoverable",
+                }
+            ],
+        }
+
+
+@mcp.tool(
+    name="update_cart",
+    description="Replace the items and update the state of an existing cart",
+    tags={"cart", "update"},
+)
+async def update_cart_tool(
+        id: str,
+        cart: CartUpdateRequest,
+        meta: dict
+):
+    products = all_products()
+    updated_cart = update_cart_service(id, cart, products)
+    return updated_cart.model_dump(mode="json", exclude_none=True)
+
+
+@mcp.tool(
+    name="cancel_cart",
+    description="Cancel a cart and return its final state",
+    tags={"cart", "cancel"},
+)
+async def cancel_cart_tool(
+        id: str,
+        meta: dict,
+):
+    cart = cancel_cart_service(id)
+    return cart.model_dump(mode="json", exclude_none=True)
+
 @mcp.tool(
     name="create_checkout",
-    description="Create a cart from Merkle's store",
-    tags={"cart", "create"}
+    description="Create a checkout from cart or inline line items",
+    tags={"checkout", "create"}
 )
 async def create_checkout(
-        checkout_body: dict,
+        checkout: dict,
         ctx: Context,
         meta: dict | None = None
 ):
-    """Create a new UCP checkout session."""
+    """Create a new UCP checkout session from cart or inline line items."""
     try:
-        await ctx.info(f"Creating checkout with {len(checkout_body.get('line_items', []))} items")
-        logger.info(f"Checkout request: {checkout_body}")
+        # Determine data source: cart_id or inline line_items
+        cart_id = checkout.get('cart_id')
+
+        if cart_id:
+            # Mode 1: Use cart data
+            try:
+                cart = get_cart_service(cart_id)
+                # extract item details to enable conversion to checkout
+                line_items_source = cart.line_items
+                context = cart.context
+                buyer = cart.buyer
+                currency = cart.currency
+                logger.info(f"Converting cart {cart_id} to checkout")
+                await ctx.info(f"Converting cart {cart_id} to checkout")
+            except ResourceNotFoundError:
+                error_msg = f"Cart '{cart_id}' not found"
+                logger.error(error_msg)
+                await ctx.info(f"{error_msg}")
+                raise ValueError(error_msg)
+        else:
+            # Mode 2: Use inline line_items (backward compatibility)
+            if not checkout.get('line_items'):
+                error_msg = "Must provide cart_id or line_items"
+                logger.error(error_msg)
+                await ctx.info(f"{error_msg}")
+                raise ValueError(error_msg)
+            # fallback to use line-items directly
+            line_items_source = checkout.get('line_items', [])
+            context = checkout.get('context')
+            buyer = checkout.get('buyer')
+            currency = checkout.get('currency', 'USD')
+            logger.info("Creating checkout with inline line_items")
+            await ctx.info("Creating checkout with inline line_items")
+
+        await ctx.info(f"Processing {len(line_items_source)} items")
 
         session_id = f"chk_{uuid.uuid4().hex[:10]}"
-
         output_line_items = []
         subtotal = 0
         tax = 0
 
-        for index, item_req in enumerate(checkout_body.get('line_items', [])):
-            # Mock product database lookup
-            # In production: perform real-time inventory verification and stock reservation
-            product_id = item_req['item']['id']
-            quantity = item_req['quantity']
+        # Process each line item with tax calculation
+        for index, item_req in enumerate(line_items_source):
+            product_id = item_req.item.id
+            quantity = item_req.quantity
+            price = item_req.item.price
 
-            price = 2500  # $25.00 in minor units (cents)
-            title = f"Product {product_id}"
             item_subtotal = price * quantity
             item_tax = int(item_subtotal * 0.08)  # 8% tax
             item_total = item_subtotal + item_tax
@@ -169,10 +281,16 @@ async def create_checkout(
             subtotal += item_subtotal
             tax += item_tax
 
+            line_item_id = item_req.id
+
             output_line_items.append(
                 LineItem(
-                    id=f"li_{index}",
-                    item=Item(id=product_id, title=title, price=price),
+                    id=line_item_id,
+                    item=Item(
+                        id=product_id,
+                        title=item_req.item.title,
+                        price=price
+                    ),
                     quantity=quantity,
                     totals=[
                         Total(type="subtotal", amount=item_subtotal),
@@ -182,22 +300,41 @@ async def create_checkout(
                 )
             )
 
-            total = subtotal + tax
+        total = subtotal + tax
+
+        # Configure payment handlers
+        payment_handlers = {
+            "com.example.mock_pay": [
+                PaymentHandlerResponse(
+                    id="mock_pay_handler_1",
+                    version=SERVER_VERSION,
+                    available_instruments=[
+                        AvailablePaymentInstrument(type="mock_instrument")
+                    ]
+                )
+            ]
+        }
 
         # Construct UCP protocol metadata
-        # (In production, populate active capabilities from UCP-Agent negotiation)
         ucp_metadata = ResponseCheckoutSchema(
-            version="2026-08-25",
+            version=SERVER_VERSION,
             status="success",
-            payment_handlers=payment_handlers
+            payment_handlers=payment_handlers,
+            capabilities={
+                dependencies.get_required_capability("/checkout/create"): [
+                    ResponseSchema(version=SERVER_VERSION)
+                ],
+            }
         )
 
         # Assemble the final Checkout payload
-        checkout = Checkout(
+        checkout_resp = Checkout(
             ucp=ucp_metadata,
             id=session_id,
             status="incomplete",
-            currency="USD",
+            currency=currency,
+            context=context,
+            buyer=buyer,
             line_items=output_line_items,
             totals=[
                 Total(type="subtotal", amount=subtotal),
@@ -207,9 +344,11 @@ async def create_checkout(
             links=[Link(type="privacy_policy", url="https://business.example.com/privacy")]
         )
 
-        # Save to database and return
-        checkout_sessions[session_id] = checkout
-        return checkout.model_dump(mode='json', exclude_none=True)
+        # Save to storage and return
+        checkout_sessions[session_id] = checkout_resp
+        logger.info(f"Checkout created: {session_id}, total: {total}")
+        await ctx.info(f"✓ Checkout created: {session_id}")
+        return checkout_resp.model_dump(mode='json', exclude_none=True)
 
     except Exception as e:
         logger.exception(f"Error creating checkout: {str(e)}")
@@ -222,13 +361,13 @@ async def create_checkout(
     tags={"checkout"}
 )
 async def get_checkout(
-        checkout_body: dict,
+        checkout: dict,
         ctx: Context,
         meta: dict | None = None
 ):
     """Retrieve an existing checkout session by ID."""
     try:
-        session_id = checkout_body.get('id')
+        session_id = checkout.get('id')
 
         if not session_id:
             error_msg = "No checkout session ID provided"
@@ -258,80 +397,233 @@ async def get_checkout(
         raise
 
 @mcp.tool(
-    name="create_cart",
-    description="Create a cart with products from this merchant's catalog",
-    tags={"cart", "create"},
-    
+    name="update_checkout",
+    description="Update a checkout session",
+    tags={"checkout"}
 )
-async def create_cart_tool(
-    cart:CartCreateRequest,
-    ctx:Context,
-    meta:dict
+async def update_checkout(
+        id: str,
+        checkout: dict,
+        ctx: Context,
+        meta: dict | None = None
 ):
-   products = all_products()
-   created_cart=create_cart_service(cart,products)
-
-   await ctx.info(f"Created cart {created_cart.id}")
-   return created_cart.model_dump(mode="json", exclude_none=True)
-
-@mcp.tool(
-    name="get_cart",
-    description="Get the current state of a cart",
-    tags={"cart", "read"},
-)
-async def get_cart_tool(
-    id:str,
-    meta:dict
-):
+    """Replace an existing checkout session's line items and buyer details."""
     try:
-        cart=get_cart_service(id)
-        return cart.model_dump(mode="json", exclude_none=True)
-    except ResourceNotFoundError as error:
-        return {
-            "ucp": {
-                "version": SERVER_VERSION,
-                "status": "error",
-                "capabilities": {
-                    "dev.ucp.shopping.cart": [
-                        {"version": SERVER_VERSION}
+        session_id = id
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+        logger.info(f"### Existing checkout session: {existing}")
+        logger.info(f"### Existing checkout items: {existing.line_items}")
+        logger.info(f"### Existing checkout totals: {existing.totals}")
+        if existing.status == "complete_in_progress":
+            error_msg = f"Checkout session '{session_id}' is completing and cannot be updated"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        update = checkout
+        logger.info(f"Updating checkout {session_id}: {update}")
+        await ctx.info(f"Updating checkout: {session_id}")
+
+        # Update is a full replacement of the checked-out line items.
+        output_line_items = []
+        subtotal = 0
+        tax = 0
+        logger.info(f"### update_checkout: {update}")
+        line_items_source = update.get('line_items', [])
+        logger.info(f"### line items in update checkout - {line_items_source}")
+        logger.info(f"### li item: {line_items_source[0].get('item')}")
+
+        # Process each line item with tax calculation
+        for index, item_req in enumerate(line_items_source):
+            product_id = item_req['item']['id']
+            quantity = item_req['quantity']
+
+            # Look up price from existing checkout's line items
+            existing_item = next(
+                (li for li in existing.line_items if li.item.id == product_id),
+                None
+            )
+            if not existing_item:
+                raise ValueError(f"Item {product_id} not found in existing checkout")
+
+            price = existing_item.item.price
+
+            item_subtotal = price * quantity
+            item_tax = int(item_subtotal * 0.08)  # 8% tax
+            item_total = item_subtotal + item_tax
+
+            subtotal += item_subtotal
+            tax += item_tax
+
+            line_item_id = existing_item.id
+
+            output_line_items.append(
+                LineItem(
+                    id=line_item_id,
+                    item=Item(
+                        id=product_id,
+                        title=existing_item.item.title,
+                        price=price
+                    ),
+                    quantity=quantity,
+                    totals=[
+                        Total(type="subtotal", amount=item_subtotal),
+                        Total(type="tax", amount=item_tax),
+                        Total(type="total", amount=item_total)
                     ]
-                },
-            },
-            "messages": [
-                {
-                    "type": "error",
-                    "code": "not_found",
-                    "content": str(error),
-                    "severity": "unrecoverable",
-                }
-        ],
-    }
+                )
+            )
 
+        total = subtotal + tax
+
+        buyer = Buyer(**update['buyer']) if update.get('buyer') else existing.buyer
+
+        # Once the buyer is known, the checkout has what it needs to be completed.
+        status = "ready_for_complete" if buyer else "incomplete"
+
+        updated_checkout = existing.model_copy(update={
+            "line_items": output_line_items,
+            "buyer": buyer,
+            "status": status,
+            "totals": [
+                Total(type="subtotal", amount=subtotal),
+                Total(type="tax", amount=tax),
+                Total(type="total", amount=total)
+            ],
+        })
+
+        checkout_sessions[session_id] = updated_checkout
+        return updated_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error updating checkout: {str(e)}")
+        await ctx.info(f"Checkout update failed: {str(e)}")
+        raise
 
 @mcp.tool(
-    name="update_cart",
-    description="Replace the items and update the state of an existing cart",
-    tags={"cart", "update"},
+    name="complete_checkout",
+    description="Complete a checkout session and place the order",
+    tags={"checkout"}
 )
-async def update_cart_tool(
-    id:str,
-    cart:CartUpdateRequest,
-    meta:dict
+async def complete_checkout(
+        checkout_body: dict,
+        ctx: Context,
+        meta: dict | None = None
 ):
-    products = all_products()
-    updated_cart=update_cart_service(id,cart,products)
-    return updated_cart.model_dump(mode="json", exclude_none=True)    
+    """Finalize a checkout session with payment, creating an order."""
+    try:
+        session_id = checkout_body.get('id')
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+
+        if existing.status != "ready_for_complete":
+            error_msg = f"Checkout session '{session_id}' is not ready to be completed (status: {existing.status})"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        payment = checkout_body.get('checkout', {}).get('payment')
+        if not payment:
+            error_msg = "No payment provided to complete checkout"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        logger.info(f"Completing checkout: {session_id}")
+        await ctx.info(f"Completing checkout: {session_id}")
+
+        # Mock order placement
+        # In production: capture payment and create the order in the order management system
+        order_id = f"order_{uuid.uuid4().hex[:10]}"
+        order = OrderConfirmation(
+            id=order_id,
+            permalink_url=f"https://business.example.com/orders/{order_id}"
+        )
+
+        completed_checkout = existing.model_copy(update={
+            "status": "completed",
+            "order": order,
+        })
+
+        checkout_sessions[session_id] = completed_checkout
+        return completed_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error completing checkout: {str(e)}")
+        await ctx.info(f"Checkout completion failed: {str(e)}")
+        raise
 
 @mcp.tool(
-    name="cancel_cart",
-    description="Cancel a cart and return its final state",
-    tags={"cart", "cancel"},
+    name="cancel_checkout",
+    description="Cancel a checkout session",
+    tags={"checkout"}
 )
-async def cancel_cart_tool(
-    id: str,
-    meta: dict,
+async def cancel_checkout(
+        id: str,
+        checkout: dict,
+        ctx: Context,
+        meta: dict | None = None
 ):
-    cart = cancel_cart_service(id)
-    return cart.model_dump(mode="json", exclude_none=True)
+    """Cancel an existing checkout session."""
+    try:
+        session_id = id
+
+        if not session_id:
+            error_msg = "No checkout session ID provided"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        if session_id not in checkout_sessions:
+            error_msg = f"Checkout session '{session_id}' not found"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        existing = checkout_sessions[session_id]
+
+        if existing.status in ("completed", "canceled"):
+            error_msg = f"Checkout session '{session_id}' cannot be canceled (status: {existing.status})"
+            logger.error(error_msg)
+            await ctx.info(f"{error_msg}")
+            raise ValueError(error_msg)
+
+        logger.info(f"Canceling checkout: {session_id}")
+        await ctx.info(f"Canceling checkout: {session_id}")
+
+        canceled_checkout = existing.model_copy(update={"status": "canceled"})
+        checkout_sessions[session_id] = canceled_checkout
+
+        return canceled_checkout.model_dump(mode='json', exclude_none=True)
+
+    except Exception as e:
+        logger.exception(f"Error canceling checkout: {str(e)}")
+        await ctx.info(f"Checkout cancellation failed: {str(e)}")
+        raise
                
 mcp_app = mcp.http_app(path="/mcp")
