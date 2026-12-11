@@ -98,7 +98,7 @@ async def test_checkout():
     }
 
     try:
-        result_3 = await get_checkout(request_3, MockContext())
+        result_3 = await get_checkout(request_3["id"], MockContext())
         print("✓ Success!")
         print(f"  ID: {result_3['id']}")
         print(f"  Status: {result_3['status']}")
@@ -124,7 +124,7 @@ async def test_checkout():
     }
 
     try:
-        result_4 = await get_checkout(request_4, MockContext())
+        result_4 = await get_checkout(request_4["id"], MockContext())
         print("✓ Success!")
         print(f"  ID: {result_4['id']}")
         print(f"  Items: {len(result_4['line_items'])}")
@@ -144,7 +144,7 @@ async def test_checkout():
     }
 
     try:
-        result_5 = await get_checkout(request_5, MockContext())
+        result_5 = await get_checkout(request_5["id"], MockContext())
         print("✗ Should have failed but didn't!")
         return False
     except ValueError as e:
@@ -155,10 +155,9 @@ async def test_checkout():
 
     # Test case 7: Get checkout - missing ID (error path)
     print("\n[TEST 7] Get checkout (missing ID - error path):")
-    request_6 = {}
 
     try:
-        result_6 = await get_checkout(request_6, MockContext())
+        result_6 = await get_checkout("", MockContext())
         print("✗ Should have failed but didn't!")
         return False
     except ValueError as e:

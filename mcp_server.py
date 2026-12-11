@@ -361,13 +361,13 @@ async def create_checkout(
     tags={"checkout"}
 )
 async def get_checkout(
-        checkout: dict,
+        id: str,
         ctx: Context,
         meta: dict | None = None
 ):
     """Retrieve an existing checkout session by ID."""
     try:
-        session_id = checkout.get('id')
+        session_id = id
 
         if not session_id:
             error_msg = "No checkout session ID provided"
@@ -519,13 +519,14 @@ async def update_checkout(
     tags={"checkout"}
 )
 async def complete_checkout(
-        checkout_body: dict,
+        id: str,
+        checkout: dict,
         ctx: Context,
         meta: dict | None = None
 ):
     """Finalize a checkout session with payment, creating an order."""
     try:
-        session_id = checkout_body.get('id')
+        session_id = id
 
         if not session_id:
             error_msg = "No checkout session ID provided"
@@ -547,7 +548,7 @@ async def complete_checkout(
             await ctx.info(f"{error_msg}")
             raise ValueError(error_msg)
 
-        payment = checkout_body.get('checkout', {}).get('payment')
+        payment = checkout.get('payment')
         if not payment:
             error_msg = "No payment provided to complete checkout"
             logger.error(error_msg)
@@ -585,7 +586,6 @@ async def complete_checkout(
 )
 async def cancel_checkout(
         id: str,
-        checkout: dict,
         ctx: Context,
         meta: dict | None = None
 ):

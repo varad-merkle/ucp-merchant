@@ -34,17 +34,14 @@ async def test_checkout_lifecycle():
 
     # Test case 1: update_checkout without buyer keeps it incomplete.
     print("\n[TEST 1] Update checkout (line items only):")
-    update_request_1 = {
-        "id": checkout_id,
-        "checkout": {
-            "line_items": [
-                {"item": {"id": "WIDGET-001"}, "quantity": 2},
-                {"item": {"id": "WIDGET-002"}, "quantity": 1}
-            ]
-        }
+    update_body_1 = {
+        "line_items": [
+            {"item": {"id": "WIDGET-001"}, "quantity": 2},
+            {"item": {"id": "WIDGET-002"}, "quantity": 1}
+        ]
     }
     try:
-        result_1 = await update_checkout(update_request_1, MockContext())
+        result_1 = await update_checkout(checkout_id, update_body_1, MockContext())
         print("Success!")
         print(f"  Status: {result_1['status']}")
         print(f"  Items: {len(result_1['line_items'])}")
@@ -57,18 +54,15 @@ async def test_checkout_lifecycle():
 
     # Test case 2: update_checkout with buyer moves to ready_for_complete.
     print("\n[TEST 2] Update checkout (with buyer -> ready_for_complete):")
-    update_request_2 = {
-        "id": checkout_id,
-        "checkout": {
-            "line_items": [
-                {"item": {"id": "WIDGET-001"}, "quantity": 2},
-                {"item": {"id": "WIDGET-002"}, "quantity": 1}
-            ],
-            "buyer": {"email": "shopper@example.com", "first_name": "Ada"}
-        }
+    update_body_2 = {
+        "line_items": [
+            {"item": {"id": "WIDGET-001"}, "quantity": 2},
+            {"item": {"id": "WIDGET-002"}, "quantity": 1}
+        ],
+        "buyer": {"email": "shopper@example.com", "first_name": "Ada"}
     }
     try:
-        result_2 = await update_checkout(update_request_2, MockContext())
+        result_2 = await update_checkout(checkout_id, update_body_2, MockContext())
         print("Success!")
         print(f"  Status: {result_2['status']}")
         print(f"  Buyer: {result_2.get('buyer')}")
@@ -81,7 +75,7 @@ async def test_checkout_lifecycle():
     # Test case 3: update_checkout - missing ID (error path)
     print("\n[TEST 3] Update checkout (missing ID - error path):")
     try:
-        await update_checkout({"checkout": {"line_items": []}}, MockContext())
+        await update_checkout("", {"line_items": []}, MockContext())
         print("Should have failed but didn't!")
         return False
     except ValueError as e:
@@ -90,7 +84,7 @@ async def test_checkout_lifecycle():
     # Test case 4: complete_checkout without payment (error path)
     print("\n[TEST 4] Complete checkout (missing payment - error path):")
     try:
-        await complete_checkout({"id": checkout_id, "checkout": {}}, MockContext())
+        await complete_checkout(checkout_id, {}, MockContext())
         print("Should have failed but didn't!")
         return False
     except ValueError as e:
@@ -98,14 +92,9 @@ async def test_checkout_lifecycle():
 
     # Test case 5: complete_checkout - success path
     print("\n[TEST 5] Complete checkout (success):")
-    complete_request = {
-        "id": checkout_id,
-        "checkout": {
-            "payment": {"instrument": {"type": "mock_instrument"}}
-        }
-    }
+    complete_payment = {"payment": {"instrument": {"type": "mock_instrument"}}}
     try:
-        result_5 = await complete_checkout(complete_request, MockContext())
+        result_5 = await complete_checkout(checkout_id, complete_payment, MockContext())
         print("Success!")
         print(f"  Status: {result_5['status']}")
         print(f"  Order: {result_5.get('order')}")
@@ -118,7 +107,7 @@ async def test_checkout_lifecycle():
     # Test case 6: complete_checkout again - not ready (error path, already completed)
     print("\n[TEST 6] Complete checkout again (already completed - error path):")
     try:
-        await complete_checkout(complete_request, MockContext())
+        await complete_checkout(checkout_id, complete_payment, MockContext())
         print("Should have failed but didn't!")
         return False
     except ValueError as e:
@@ -127,7 +116,7 @@ async def test_checkout_lifecycle():
     # Test case 7: cancel_checkout on a completed checkout (error path)
     print("\n[TEST 7] Cancel checkout (already completed - error path):")
     try:
-        await cancel_checkout({"id": checkout_id}, MockContext())
+        await cancel_checkout(checkout_id, MockContext())
         print("Should have failed but didn't!")
         return False
     except ValueError as e:
@@ -137,7 +126,7 @@ async def test_checkout_lifecycle():
     print("\n[TEST 8] Cancel checkout (success):")
     created_2 = await create_checkout(create_request, MockContext())
     try:
-        result_8 = await cancel_checkout({"id": created_2['id']}, MockContext())
+        result_8 = await cancel_checkout(created_2['id'], MockContext())
         print("Success!")
         print(f"  Status: {result_8['status']}")
         assert result_8['status'] == 'canceled'
@@ -148,7 +137,7 @@ async def test_checkout_lifecycle():
     # Test case 9: cancel_checkout - non-existent ID (error path)
     print("\n[TEST 9] Cancel checkout (non-existent ID - error path):")
     try:
-        await cancel_checkout({"id": "fake_checkout_99999"}, MockContext())
+        await cancel_checkout("fake_checkout_99999", MockContext())
         print("Should have failed but didn't!")
         return False
     except ValueError as e:
