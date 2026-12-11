@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 ENDPOINT_TO_CAPABILITY = {
     "/catalog/lookup": "dev.ucp.shopping.catalog.lookup",
     "/catalog/search": "dev.ucp.shopping.catalog.search",
+    "/checkout/create": "dev.ucp.shopping.checkout",
 }
 
 client = httpx.Client(base_url="http://localhost:7000")
