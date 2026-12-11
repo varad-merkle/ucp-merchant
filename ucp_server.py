@@ -49,11 +49,11 @@ async def get_merchant_profile(request: Request, response: Response):
         # Return minimal profile if file not found
         return {
             "ucp": {
-                "version": "2026-04-08",
+                "version": "2026-08-25",
                 "capabilities": {
                     "dev.ucp.shopping.catalog.lookup": [
                         {
-                            "version": "2026-04-08",
+                            "version": "2026-08-25",
                             "description": "Look up products by ID",
                             "endpoint": "/catalog/lookup",
                             "method": "POST",
@@ -61,7 +61,7 @@ async def get_merchant_profile(request: Request, response: Response):
                     ],
                     "dev.ucp.shopping.catalog.product": [
                         {
-                            "version": "2026-04-08",
+                            "version": "2026-08-25",
                             "description": "Get product details",
                             "endpoint": "/catalog/product",
                             "method": "POST",
