@@ -46,7 +46,7 @@ PRODUCTS = {
         "price_in_minor_units": 12900,
         "currency": "USD",
         "stock": 18,
-        "image_url": "/products/merkle-jacket-orange.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-jacket-orange.png",
     },
     "2": {
         "id": "2",
@@ -55,7 +55,7 @@ PRODUCTS = {
         "price_in_minor_units": 14500,
         "currency": "USD",
         "stock": 12,
-        "image_url": "/products/merkle-jacket-pink.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-jacket-pink.png",
     },
     "3": {
         "id": "3",
@@ -64,7 +64,7 @@ PRODUCTS = {
         "price_in_minor_units": 13800,
         "currency": "USD",
         "stock": 9,
-        "image_url": "/products/merkle-jacket-purple.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-jacket-purple.png",
     },
     "4": {
         "id": "4",
@@ -73,7 +73,7 @@ PRODUCTS = {
         "price_in_minor_units": 15900,
         "currency": "USD",
         "stock": 7,
-        "image_url": "/products/merkle-jacket-blue.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-jacket-blue.png",
     },
     "5": {
         "id": "5",
@@ -82,7 +82,7 @@ PRODUCTS = {
         "price_in_minor_units": 11900,
         "currency": "USD",
         "stock": 15,
-        "image_url": "/products/merkle-jacket-yellow.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-jacket-yellow.png",
     },
     "6": {
         "id": "6",
@@ -91,7 +91,7 @@ PRODUCTS = {
         "price_in_minor_units": 7400,
         "currency": "USD",
         "stock": 24,
-        "image_url": "/products/merkle-hoodie-black.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-hoodie-black.png",
     },
     "7": {
         "id": "7",
@@ -100,7 +100,7 @@ PRODUCTS = {
         "price_in_minor_units": 7400,
         "currency": "USD",
         "stock": 20,
-        "image_url": "/products/merkle-hoodie-orange.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-hoodie-orange.png",
     },
     "8": {
         "id": "8",
@@ -109,7 +109,7 @@ PRODUCTS = {
         "price_in_minor_units": 8200,
         "currency": "USD",
         "stock": 16,
-        "image_url": "/products/merkle-hoodie-blue.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-hoodie-blue.png",
     },
     "9": {
         "id": "9",
@@ -118,7 +118,7 @@ PRODUCTS = {
         "price_in_minor_units": 7800,
         "currency": "USD",
         "stock": 11,
-        "image_url": "/products/merkle-hoodie-grey.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-hoodie-grey.png",
     },
     "10": {
         "id": "10",
@@ -127,7 +127,7 @@ PRODUCTS = {
         "price_in_minor_units": 7900,
         "currency": "USD",
         "stock": 14,
-        "image_url": "/products/merkle-hoodie-red.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-hoodie-red.png",
     },
     "11": {
         "id": "11",
@@ -136,7 +136,7 @@ PRODUCTS = {
         "price_in_minor_units": 3800,
         "currency": "USD",
         "stock": 30,
-        "image_url": "/products/merkle-long-tee-pink.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-long-tee-pink.png",
     },
     "12": {
         "id": "12",
@@ -145,7 +145,7 @@ PRODUCTS = {
         "price_in_minor_units": 3800,
         "currency": "USD",
         "stock": 25,
-        "image_url": "/products/merkle-long-tee-slate.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-long-tee-slate.png",
     },
     "13": {
         "id": "13",
@@ -154,7 +154,7 @@ PRODUCTS = {
         "price_in_minor_units": 4200,
         "currency": "USD",
         "stock": 22,
-        "image_url": "/products/merkle-long-tee-green.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-long-tee-green.png",
     },
     "14": {
         "id": "14",
@@ -163,7 +163,7 @@ PRODUCTS = {
         "price_in_minor_units": 4000,
         "currency": "USD",
         "stock": 19,
-        "image_url": "/products/merkle-long-tee-white.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-long-tee-white.png",
     },
     "15": {
         "id": "15",
@@ -172,7 +172,7 @@ PRODUCTS = {
         "price_in_minor_units": 4600,
         "currency": "USD",
         "stock": 13,
-        "image_url": "/products/merkle-long-tee-purple.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-long-tee-purple.png",
     },
     "16": {
         "id": "16",
@@ -181,7 +181,7 @@ PRODUCTS = {
         "price_in_minor_units": 3200,
         "currency": "USD",
         "stock": 40,
-        "image_url": "/products/merkle-tee-white.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-tee-white.png",
     },
     "17": {
         "id": "17",
@@ -190,7 +190,7 @@ PRODUCTS = {
         "price_in_minor_units": 3200,
         "currency": "USD",
         "stock": 35,
-        "image_url": "/products/merkle-tee-black.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-tee-black.png",
     },
     "18": {
         "id": "18",
@@ -199,7 +199,7 @@ PRODUCTS = {
         "price_in_minor_units": 3400,
         "currency": "USD",
         "stock": 28,
-        "image_url": "/products/merkle-tee-red.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-tee-red.png",
     },
     "19": {
         "id": "19",
@@ -208,7 +208,7 @@ PRODUCTS = {
         "price_in_minor_units": 3400,
         "currency": "USD",
         "stock": 21,
-        "image_url": "/products/merkle-tee-green.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-tee-green.png",
     },
     "20": {
         "id": "20",
@@ -217,7 +217,7 @@ PRODUCTS = {
         "price_in_minor_units": 3400,
         "currency": "USD",
         "stock": 17,
-        "image_url": "/products/merkle-tee-brown.png",
+        "image_url": "https://raw.githubusercontent.com/varad-merkle/ucp-merchant/refs/heads/master/public/assets/products/merkle-tee-brown.png",
     },
 }
 
