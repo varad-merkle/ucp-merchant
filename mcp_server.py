@@ -22,7 +22,7 @@ from ucp_sdk.models.schemas.shopping.cart_update_request import CartUpdateReques
 from ucp_sdk.models.schemas.shopping.types.buyer import Buyer
 from ucp_sdk.models.schemas.shopping.types.order_confirmation import OrderConfirmation
 
-from ucp_server_multi import MERCHANTS_PRODUCTS
+from ucp_server_multi import PRODUCTS
 
 from cart import create_cart as create_cart_service
 from cart import get_cart as get_cart_service
@@ -44,18 +44,6 @@ logger = logging.getLogger("ucpmcp")
 logger.info("MCP SERVER INITIALIZED")
 
 SERVER_VERSION = config.get_server_version()
-
-
-def all_products() -> dict[str, dict]:
-    # Combine product groups so cart operations can find any catalog item;
-    # reject duplicate IDs to avoid silently replacing a product from another group.
-    products = {}
-    for merchant_data in MERCHANTS_PRODUCTS.values():
-        for product_id, product in merchant_data["products"].items():
-            if product_id in products:
-                raise ValueError(f"Duplicate product ID in merchant catalog: {product_id}")
-            products[product_id] = product
-    return products
 
 mcp = FastMCP("ucp-mcp-server")
 
@@ -147,8 +135,7 @@ async def create_cart_tool(
         ctx: Context,
         meta: dict
 ):
-    products = all_products()
-    created_cart = create_cart_service(cart, products)
+    created_cart = create_cart_service(cart, PRODUCTS)
 
     await ctx.info(f"Created cart {created_cart.id}")
     return created_cart.model_dump(mode="json", exclude_none=True)
@@ -198,8 +185,7 @@ async def update_cart_tool(
         cart: CartUpdateRequest,
         meta: dict
 ):
-    products = all_products()
-    updated_cart = update_cart_service(id, cart, products)
+    updated_cart = update_cart_service(id, cart, PRODUCTS)
     return updated_cart.model_dump(mode="json", exclude_none=True)
 
 

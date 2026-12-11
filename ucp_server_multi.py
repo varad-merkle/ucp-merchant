@@ -1,15 +1,12 @@
 """
-Parametrized UCP Server - Run multiple instances with different products/merchants
+Merkle Clothing UCP Server - Provide UCP shopping capabilities for the Merkle clothing catalog
 
 Usage:
-  # Default (Widget Store on port 8000)
-  python ucp_server.py
+  # Default (Merkle Clothing Store on port 8000)
+  python ucp_server_multi.py
 
-  # Gadget Store on port 8001
-  python ucp_server.py --merchant gadgets --port 8001
-
-  # Custom merchant on port 9000
-  python ucp_server.py --merchant custom --port 9000
+  # Custom name on port 9000
+  python ucp_server_multi.py --name "Merkle Apparel" --port 9000
 """
 
 import json
@@ -38,108 +35,189 @@ import config
 SERVER_VERSION = config.get_server_version()
 
 # ============================================================================
-# PRODUCT DEFINITIONS BY MERCHANT
+# PRODUCT CATALOG - MERKLE CLOTHING
 # ============================================================================
 
-MERCHANTS_PRODUCTS = {
-    "widgets": {
-        "name": "Local Tech Store",
-        "description": "Premium widgets for everyday tasks",
-        "products": {
-            "WIDGET-001": {
-                "id": "WIDGET-001",
-                "title": "Wireless Headphones",
-                "description": "Premium sound quality with noise cancellation - widget",
-                "price_in_minor_units": 999,
-                "currency": "USD",
-                "stock": 50,
-                "image_url": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&h=500&fit=crop",
-            },
-            "WIDGET-002": {
-                "id": "WIDGET-002",
-                "title": "Smart Watch",
-                "description": "Track your fitness and stay connected - widget",
-                "price_in_minor_units": 1999,
-                "currency": "USD",
-                "stock": 35,
-                "image_url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop",
-            },
-            "WIDGET-003": {
-                "id": "WIDGET-003",
-                "title": "Portable Charger",
-                "description": "20000mAh capacity with fast charging - widget",
-                "price_in_minor_units": 4999,
-                "currency": "USD",
-                "stock": 12,
-                "image_url": "https://images.unsplash.com/photo-1609042231411-d2b59c3fb3b6?w=500&h=500&fit=crop",
-            },
-        },
+PRODUCTS = {
+    "1": {
+        "id": "1",
+        "title": "Merkle Zip Jacket - Orange",
+        "description": "A bright orange Merkle zip jacket with a comfortable hood and practical front pockets.",
+        "price_in_minor_units": 12900,
+        "currency": "USD",
+        "stock": 18,
+        "image_url": "/products/merkle-jacket-orange.png",
     },
-    "gadgets": {
-        "name": "Gadget Emporium",
-        "description": "Cutting-edge gadgets and tech accessories",
-        "products": {
-            "GAD-001": {
-                "id": "GAD-001",
-                "title": "Smart Gadget Pro",
-                "description": "Connected gadget with IoT capabilities",
-                "price_in_minor_units": 5999,
-                "currency": "USD",
-                "stock": 20,
-                "image_url": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&h=500&fit=crop",
-            },
-            "GAD-002": {
-                "id": "GAD-002",
-                "title": "Gadget Mini",
-                "description": "Compact gadget perfect for travel",
-                "price_in_minor_units": 2499,
-                "currency": "USD",
-                "stock": 45,
-                "image_url": "https://example.com/gadget-mini.jpg",
-            },
-            "GAD-003": {
-                "id": "GAD-003",
-                "title": "Gadget Max",
-                "description": "Ultimate gadget with all features included",
-                "price_in_minor_units": 8999,
-                "currency": "USD",
-                "stock": 8,
-                "image_url": "https://example.com/gadget-max.jpg",
-            },
-        },
+    "2": {
+        "id": "2",
+        "title": "Merkle Zip Jacket - Pink",
+        "description": "A vivid pink zip jacket with a hood and an easy fit for everyday layering.",
+        "price_in_minor_units": 14500,
+        "currency": "USD",
+        "stock": 12,
+        "image_url": "/products/merkle-jacket-pink.png",
     },
-    "doohickeys": {
-        "name": "Doohickey Depot",
-        "description": "Mysterious and wonderful doohickeys",
-        "products": {
-            "DOOH-001": {
-                "id": "DOOH-001",
-                "title": "Mysterious Doohickey",
-                "description": "What does it do? Nobody knows!",
-                "price_in_minor_units": 799,
-                "currency": "USD",
-                "stock": 100,
-                "image_url": "https://example.com/doohickey-mystery.jpg",
-            },
-            "DOOH-002": {
-                "id": "DOOH-002",
-                "title": "Deluxe Doohickey",
-                "description": "An even more mysterious deluxe version",
-                "price_in_minor_units": 1599,
-                "currency": "USD",
-                "stock": 60,
-                "image_url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop",
-            },
-            "DOOH-003": {
-                "id": "DOOH-003",
-                "title": "Legendary Doohickey",
-                "description": "The rarest and most mysterious doohickey",
-                "price_in_minor_units": 9999,
-                "currency": "USD",
-                "stock": 2,
-                "image_url": "https://example.com/doohickey-legend.jpg",
-            },
-        },
+    "3": {
+        "id": "3",
+        "title": "Merkle Zip Jacket - Purple",
+        "description": "A purple Merkle zip jacket with a hood, front pockets, and a relaxed everyday fit.",
+        "price_in_minor_units": 13800,
+        "currency": "USD",
+        "stock": 9,
+        "image_url": "/products/merkle-jacket-purple.png",
+    },
+    "4": {
+        "id": "4",
+        "title": "Merkle Zip Jacket - Blue",
+        "description": "A bold blue hooded jacket with a full zip and handy front pockets.",
+        "price_in_minor_units": 15900,
+        "currency": "USD",
+        "stock": 7,
+        "image_url": "/products/merkle-jacket-blue.png",
+    },
+    "5": {
+        "id": "5",
+        "title": "Merkle Zip Jacket - Yellow",
+        "description": "A bright yellow Merkle jacket with a hood and zip closure for lightweight coverage.",
+        "price_in_minor_units": 11900,
+        "currency": "USD",
+        "stock": 15,
+        "image_url": "/products/merkle-jacket-yellow.png",
+    },
+    "6": {
+        "id": "6",
+        "title": "Core Pullover Hoodie - Black",
+        "description": "A black Merkle pullover hoodie with a roomy hood and comfortable everyday fit.",
+        "price_in_minor_units": 7400,
+        "currency": "USD",
+        "stock": 24,
+        "image_url": "/products/merkle-hoodie-black.png",
+    },
+    "7": {
+        "id": "7",
+        "title": "Merkle Pullover Hoodie - Orange",
+        "description": "An orange Merkle pullover hoodie with a soft feel and relaxed fit.",
+        "price_in_minor_units": 7400,
+        "currency": "USD",
+        "stock": 20,
+        "image_url": "/products/merkle-hoodie-orange.png",
+    },
+    "8": {
+        "id": "8",
+        "title": "Merkle Pullover Hoodie - Blue",
+        "description": "A vivid blue Merkle pullover hoodie with a comfortable hood and soft finish.",
+        "price_in_minor_units": 8200,
+        "currency": "USD",
+        "stock": 16,
+        "image_url": "/products/merkle-hoodie-blue.png",
+    },
+    "9": {
+        "id": "9",
+        "title": "Merkle Pullover Hoodie - Grey",
+        "description": "A grey Merkle pullover hoodie made for easy layering and all-day comfort.",
+        "price_in_minor_units": 7800,
+        "currency": "USD",
+        "stock": 11,
+        "image_url": "/products/merkle-hoodie-grey.png",
+    },
+    "10": {
+        "id": "10",
+        "title": "Merkle Pullover Hoodie - Red",
+        "description": "A bright red Merkle pullover hoodie with a soft, comfortable everyday fit.",
+        "price_in_minor_units": 7900,
+        "currency": "USD",
+        "stock": 14,
+        "image_url": "/products/merkle-hoodie-red.png",
+    },
+    "11": {
+        "id": "11",
+        "title": "Merkle Long-Sleeve Tee - Pink",
+        "description": "A pink long-sleeve Merkle tee with a classic crew neck and comfortable fit.",
+        "price_in_minor_units": 3800,
+        "currency": "USD",
+        "stock": 30,
+        "image_url": "/products/merkle-long-tee-pink.png",
+    },
+    "12": {
+        "id": "12",
+        "title": "Merkle Long-Sleeve Tee - Slate",
+        "description": "A slate-grey long-sleeve Merkle tee with a clean crew neckline.",
+        "price_in_minor_units": 3800,
+        "currency": "USD",
+        "stock": 25,
+        "image_url": "/products/merkle-long-tee-slate.png",
+    },
+    "13": {
+        "id": "13",
+        "title": "Merkle Long-Sleeve Tee - Green",
+        "description": "A green long-sleeve Merkle tee with a simple design and easy everyday fit.",
+        "price_in_minor_units": 4200,
+        "currency": "USD",
+        "stock": 22,
+        "image_url": "/products/merkle-long-tee-green.png",
+    },
+    "14": {
+        "id": "14",
+        "title": "Merkle Long-Sleeve Tee - White",
+        "description": "A white long-sleeve Merkle tee with a classic crew neck and clean finish.",
+        "price_in_minor_units": 4000,
+        "currency": "USD",
+        "stock": 19,
+        "image_url": "/products/merkle-long-tee-white.png",
+    },
+    "15": {
+        "id": "15",
+        "title": "Merkle Long-Sleeve Tee - Purple",
+        "description": "A purple long-sleeve Merkle tee with a soft feel and standout color.",
+        "price_in_minor_units": 4600,
+        "currency": "USD",
+        "stock": 13,
+        "image_url": "/products/merkle-long-tee-purple.png",
+    },
+    "16": {
+        "id": "16",
+        "title": "Merkle Logo Tee - White",
+        "description": "A white Merkle logo T-shirt in soft cotton with a classic everyday fit.",
+        "price_in_minor_units": 3200,
+        "currency": "USD",
+        "stock": 40,
+        "image_url": "/products/merkle-tee-white.png",
+    },
+    "17": {
+        "id": "17",
+        "title": "Merkle Logo Tee - Black",
+        "description": "A black Merkle logo T-shirt in soft cotton with a classic everyday fit.",
+        "price_in_minor_units": 3200,
+        "currency": "USD",
+        "stock": 35,
+        "image_url": "/products/merkle-tee-black.png",
+    },
+    "18": {
+        "id": "18",
+        "title": "Merkle Logo Tee - Red",
+        "description": "A bright red Merkle logo T-shirt that adds a bold pop of color.",
+        "price_in_minor_units": 3400,
+        "currency": "USD",
+        "stock": 28,
+        "image_url": "/products/merkle-tee-red.png",
+    },
+    "19": {
+        "id": "19",
+        "title": "Merkle Logo Tee - Green",
+        "description": "A green Merkle logo T-shirt in soft cotton with a comfortable classic fit.",
+        "price_in_minor_units": 3400,
+        "currency": "USD",
+        "stock": 21,
+        "image_url": "/products/merkle-tee-green.png",
+    },
+    "20": {
+        "id": "20",
+        "title": "Merkle Logo Tee - Brown",
+        "description": "A brown Merkle logo T-shirt with a relaxed feel and understated color.",
+        "price_in_minor_units": 3400,
+        "currency": "USD",
+        "stock": 17,
+        "image_url": "/products/merkle-tee-brown.png",
     },
 }
 
@@ -148,30 +226,21 @@ MERCHANTS_PRODUCTS = {
 # SERVER FACTORY
 # ============================================================================
 
-def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> FastAPI:
+def create_app(merchant_type: str = "clothing", merchant_name: str = None) -> FastAPI:
     """
-    Create a FastAPI app for a specific merchant.
+    Create a FastAPI app for the Merkle clothing catalog.
 
     Args:
-        merchant_type: Key in MERCHANTS_PRODUCTS (widgets, gadgets, doohickeys)
+        merchant_type: Ignored (kept for backward compatibility)
         merchant_name: Override merchant name (optional)
 
     Returns:
         Configured FastAPI app
     """
 
-    if merchant_type not in MERCHANTS_PRODUCTS:
-        raise ValueError(
-            f"Unknown merchant type: {merchant_type}. "
-            f"Available: {list(MERCHANTS_PRODUCTS.keys())}"
-        )
-
-    merchant_config = MERCHANTS_PRODUCTS[merchant_type]
-    PRODUCTS_DB = merchant_config["products"]
-
-    # Use provided name or default from config
-    MERCHANT_NAME = merchant_name or merchant_config["name"]
-    MERCHANT_DESCRIPTION = merchant_config["description"]
+    PRODUCTS_DB = PRODUCTS
+    MERCHANT_NAME = merchant_name or "Merkle Clothing Store"
+    MERCHANT_DESCRIPTION = "Premium Merkle clothing and apparel"
 
     # Create app
     app = FastAPI(title=f"{MERCHANT_NAME} - UCP Service")
@@ -186,13 +255,7 @@ def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> Fas
 
     # Constants
     PROFILE_CACHE_CONTROL = "public, max-age=3600"
-    if merchant_type == "gadgets":
-        # PROFILE_PATH = pathlib.Path(__file__).parent / "discovery_profile_empty.json"
-        PROFILE_PATH = pathlib.Path(__file__).parent / "discovery_profile.json"
-    elif merchant_type == "widgets":
-        PROFILE_PATH = pathlib.Path(__file__).parent / "discovery_profile.json"
-    else:
-        PROFILE_PATH = pathlib.Path(__file__).parent / "discovery.json"
+    PROFILE_PATH = pathlib.Path(__file__).parent / "discovery_profile.json"
 
     # ========================================================================
     # HELPERS
@@ -302,7 +365,7 @@ def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> Fas
             ],
     ) -> SearchResponse:
         query = search_req.query
-        results = await search_products_across_merchants(query)
+        results = await search_products(query)
         response = SearchResponse(
             ucp=ResponseCatalogSchema(
                 version=SERVER_VERSION,
@@ -315,18 +378,15 @@ def create_app(merchant_type: str = "widgets", merchant_name: str = None) -> Fas
         return response
 
 
-    async def search_products_across_merchants(query: str) -> list[Product]:
-        """Search all products across all merchants."""
+    async def search_products(query: str) -> list[Product]:
+        """Search all products in the catalog."""
         results = []
         query_lower = query.lower()
 
-        for merchant_id, merchant_data in MERCHANTS_PRODUCTS.items():
-            for product in merchant_data["products"].values():
-                if (query_lower in product["title"].lower() or
-                        query_lower in product["description"].lower()):
-                    # Add merchant_id to track which merchant has this product
-                    product_with_merchant = {**product, "merchant_id": merchant_id}
-                    results.append(build_product_from_db(product_with_merchant))
+        for product in PRODUCTS_DB.values():
+            if (query_lower in product["title"].lower() or
+                    query_lower in product["description"].lower()):
+                results.append(build_product_from_db(product))
 
         return results
 
@@ -415,13 +475,6 @@ def main():
         description="UCP Merchant Server - Run multiple instances with different products"
     )
     parser.add_argument(
-        "--merchant",
-        type=str,
-        default="widgets",
-        choices=list(MERCHANTS_PRODUCTS.keys()),
-        help=f"Merchant type: {', '.join(MERCHANTS_PRODUCTS.keys())}"
-    )
-    parser.add_argument(
         "--port",
         type=int,
         default=8000,
@@ -436,19 +489,18 @@ def main():
 
     args = parser.parse_args()
 
-    # Get merchant config
-    merchant_config = MERCHANTS_PRODUCTS[args.merchant]
+    merchant_name = args.name or "Merkle Clothing Store"
 
     print("\n" + "=" * 70)
-    print(f"🏪 {merchant_config['name']}")
+    print(f"🏪 {merchant_name}")
     print("=" * 70)
     print(f"📍 URL: http://localhost:{args.port}")
     print(f"📍 Discovery: http://localhost:{args.port}/.well-known/ucp")
-    print(f"📍 Products: {len(merchant_config['products'])} available")
+    print(f"📍 Products: {len(PRODUCTS)} available")
     print("=" * 70 + "\n")
 
     # Create and run app
-    app = create_app(merchant_type=args.merchant, merchant_name=args.name)
+    app = create_app(merchant_name=args.name)
 
     run(
         app,

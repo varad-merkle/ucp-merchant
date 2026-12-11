@@ -11,7 +11,7 @@ from exceptions import UcpVersionError, UcpCapabilityError, UcpError
 import httpx
 from ucp_version import parse_ucp_version
 
-from ucp_server_multi import MERCHANTS_PRODUCTS
+from ucp_server_multi import PRODUCTS
 from ucp_sdk.models.schemas.shopping.catalog_lookup import Product, Variant, LookupVariant
 
 from ucp_sdk.models.schemas.common.types.price import Price
@@ -153,17 +153,14 @@ def build_product_from_db(db_entry: dict) -> Product:
     )
 
 async def search_products_across_merchants(query: str) -> list[Product]:
-    """Search all products across all merchants."""
+    """Search all products in the catalog."""
     results = []
     query_lower = query.lower()
 
-    for merchant_id, merchant_data in MERCHANTS_PRODUCTS.items():
-        for product in merchant_data["products"].values():
-            if (query_lower in product["title"].lower() or
-                    query_lower in product["description"].lower()):
-                # Add merchant_id to track which merchant has this product
-                product_with_merchant = {**product, "merchant_id": merchant_id}
-                results.append(build_product_from_db(product_with_merchant))
+    for product in PRODUCTS.values():
+        if (query_lower in product["title"].lower() or
+                query_lower in product["description"].lower()):
+            results.append(build_product_from_db(product))
 
     return results
 
