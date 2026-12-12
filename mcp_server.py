@@ -49,6 +49,7 @@ mcp = FastMCP("ucp-mcp-server")
 
 
 checkout_sessions = {}
+checkout_cart_ids = {}  # checkout session id -> the cart it was created from, if any
 
 # Configure available payment handlers.
 # We advertise support for a generic mock payment handler.
@@ -275,7 +276,8 @@ async def create_checkout(
                     item=Item(
                         id=product_id,
                         title=item_req.item.title,
-                        price=price
+                        price=price,
+                        image_url=item_req.item.image_url
                     ),
                     quantity=quantity,
                     totals=[
@@ -332,6 +334,8 @@ async def create_checkout(
 
         # Save to storage and return
         checkout_sessions[session_id] = checkout_resp
+        if cart_id:
+            checkout_cart_ids[session_id] = cart_id
         logger.info(f"Checkout created: {session_id}, total: {total}")
         await ctx.info(f"✓ Checkout created: {session_id}")
         return checkout_resp.model_dump(mode='json', exclude_none=True)
@@ -462,7 +466,8 @@ async def update_checkout(
                     item=Item(
                         id=product_id,
                         title=existing_item.item.title,
-                        price=price
+                        price=price,
+                        image_url=existing_item.item.image_url
                     ),
                     quantity=quantity,
                     totals=[
@@ -604,6 +609,15 @@ async def cancel_checkout(
 
         canceled_checkout = existing.model_copy(update={"status": "canceled"})
         checkout_sessions[session_id] = canceled_checkout
+
+        # Close the cart this checkout was created from, same as completing it does, so
+        # platforms that check "is the cart still there" after cancel see it is gone too.
+        cart_id = checkout_cart_ids.pop(session_id, None)
+        if cart_id:
+            try:
+                cancel_cart_service(cart_id)
+            except ResourceNotFoundError:
+                pass
 
         return canceled_checkout.model_dump(mode='json', exclude_none=True)
 
