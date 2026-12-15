@@ -6,6 +6,7 @@ from exceptions import ResourceNotFoundError
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from ucp_sdk.models.schemas.shopping.catalog_search import SearchResponse
+from ucp_sdk.models.schemas.shopping.catalog_lookup import LookupResponse
 from ucp_sdk.models.schemas.ucp import ResponseCatalogSchema
 from ucp_sdk.models.schemas.capability import ResponseSchema
 from ucp_sdk.models.schemas.shopping.checkout import Checkout
@@ -123,6 +124,64 @@ async def catalog_search(
         logger.exception(f"Error in catalog_search: {str(e)}")
         await ctx.info(f"Search failed: {str(e)}")
         raise
+
+
+@mcp.tool(
+    name="get_product",
+    description="Get full details for a product from Merkle's store",
+    tags={"catalog", "lookup"},
+)
+async def get_product(
+        catalog: dict,
+        ctx: Context,
+        meta: dict | None = None
+):
+    product_id = catalog.get("id")
+    if not isinstance(product_id, str) or not product_id.strip():
+        raise ValueError("No product ID provided in catalog")
+
+    product_id = product_id.strip()
+    if product_id.endswith("-default"):
+        product_id = product_id[:-len("-default")]
+
+    entry = PRODUCTS.get(product_id)
+    if entry is None:
+        return {
+            "ucp": {
+                "version": SERVER_VERSION,
+                "status": "error",
+                "capabilities": {
+                    "dev.ucp.shopping.catalog.lookup": [
+                        {"version": SERVER_VERSION}
+                    ]
+                },
+            },
+            "messages": [
+                {
+                    "type": "error",
+                    "code": "not_found",
+                    "content": f"Product '{product_id}' not found",
+                    "severity": "unrecoverable",
+                }
+            ],
+        }
+
+    product = dependencies.build_product_from_db(entry)
+    lookup = LookupResponse(
+        ucp=ResponseCatalogSchema(
+            version=SERVER_VERSION,
+            capabilities={
+                dependencies.get_required_capability("/catalog/lookup"): [
+                    ResponseSchema(version=SERVER_VERSION)
+                ],
+            },
+        ),
+        products=[product],
+    )
+    response = lookup.model_dump(mode="json", exclude_none=True)
+    response["product"] = response["products"][0]
+    await ctx.info(f"Found product {product_id}")
+    return response
 
 
 @mcp.tool(

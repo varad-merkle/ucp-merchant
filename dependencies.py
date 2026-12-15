@@ -152,14 +152,32 @@ def build_product_from_db(db_entry: dict) -> Product:
         metadata={"stock": "in_stock" if db_entry["stock"] > 0 else "out_of_stock"},
     )
 
+def _normalize_search_terms(value: str) -> tuple[str, ...]:
+    tokens = re.findall(r"[a-z0-9]+", value.casefold())
+    normalized = []
+    for token in tokens:
+        if token.endswith("ies") and len(token) > 4:
+            token = token[:-3] + "y"
+        elif token.endswith(("ches", "shes", "xes", "zes", "sses")) and len(token) > 4:
+            token = token[:-2]
+        elif token.endswith("s") and len(token) > 3 and not token.endswith(("ss", "us")):
+            token = token[:-1]
+        normalized.append(token)
+    return tuple(normalized)
+
+
 async def search_products_across_merchants(query: str) -> list[Product]:
-    """Search all products in the catalog."""
+    """Search all products by normalized query terms, ignoring case, punctuation and simple plurals."""
     results = []
-    query_lower = query.lower()
+    query_terms = set(_normalize_search_terms(query))
+    if not query_terms:
+        return results
 
     for product in PRODUCTS.values():
-        if (query_lower in product["title"].lower() or
-                query_lower in product["description"].lower()):
+        product_terms = set(_normalize_search_terms(
+            f'{product["title"]} {product["description"]}'
+        ))
+        if query_terms.issubset(product_terms):
             results.append(build_product_from_db(product))
 
     return results

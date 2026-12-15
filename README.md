@@ -13,3 +13,6 @@ Project uses uv.
 </ul>
 <h3>To run</h3>
 <p>Either run the main file directly in your IDE or use <code>uv run uvicorn ucp_server:app --reload</code></p>
+<p>For local use with the UCP Client backend, start this merchant on port 8000 before the client.
+Its discovery profile advertises the MCP endpoint for the host serving the profile, allowing the client
+to search products, load product details, manage carts and checkouts through this local merchant.</p>
