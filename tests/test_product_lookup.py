@@ -51,3 +51,18 @@ class ProductLookupTests(unittest.TestCase):
         services = response.json()["ucp"]["services"]["dev.ucp.shopping"]
         mcp_service = next(service for service in services if service["transport"] == "mcp")
         self.assertEqual(mcp_service["endpoint"], "http://merchant.test/ucpmcp/mcp")
+
+    def test_discovery_uses_forwarded_https_scheme(self):
+        from fastapi.testclient import TestClient
+        from ucp_server import app
+
+        with TestClient(app, base_url="http://merchant.test") as client:
+            response = client.get(
+                "/.well-known/ucp",
+                headers={"x-forwarded-proto": "https"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        services = response.json()["ucp"]["services"]["dev.ucp.shopping"]
+        mcp_service = next(service for service in services if service["transport"] == "mcp")
+        self.assertEqual(mcp_service["endpoint"], "https://merchant.test/ucpmcp/mcp")

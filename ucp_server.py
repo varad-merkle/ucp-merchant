@@ -71,9 +71,12 @@ async def get_merchant_profile(request: Request, response: Response):
             },
         }
 
-    profile_json = template.replace(
-        "{{ENDPOINT}}", str(request.base_url).rstrip("/")
-    )
+    base_url = str(request.base_url).rstrip("/")
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
+    if forwarded_proto in {"http", "https"}:
+        base_url = f"{forwarded_proto}://{request.url.netloc}"
+
+    profile_json = template.replace("{{ENDPOINT}}", base_url)
 
     profile_data = json.loads(profile_json)
 
